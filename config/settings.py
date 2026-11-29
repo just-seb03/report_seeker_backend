@@ -51,6 +51,15 @@ else:
 
 # Soporte para túneles HTTPS y proxies inversos (Cloudflare Tunnels, Tailscale, Caddy, Nginx)
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+USE_X_FORWARDED_HOST = True
+
+# Orígenes confiables para CSRF cuando se accede vía túnel HTTPS (Admin, Portal Web, Browsable API)
+_raw_csrf_origins = os.environ.get('DJANGO_CSRF_TRUSTED_ORIGINS', '')
+CSRF_TRUSTED_ORIGINS = [
+    'https://*.trycloudflare.com',
+    'https://*.ts.net',
+    *[o.strip() for o in _raw_csrf_origins.split(',') if o.strip()],
+]
 
 
 # Application definition
@@ -95,6 +104,8 @@ CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^http://10\.[0-9]+\.[0-9]+\.[0-9]+(:[0-9]+)?$",
     r"^http://192\.168\.[0-9]+\.[0-9]+(:[0-9]+)?$",
     r"^http://172\.(1[6-9]|2[0-9]|3[0-1])\.[0-9]+\.[0-9]+(:[0-9]+)?$",
+    r"^https://[a-zA-Z0-9-]+\.trycloudflare\.com$",
+    r"^https://[a-zA-Z0-9.-]+\.ts\.net$",
 ]
 CORS_ALLOW_CREDENTIALS = True
 
