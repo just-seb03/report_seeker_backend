@@ -19,10 +19,10 @@ Dónde se utiliza:
 """
 
 from rest_framework import viewsets
-from rest_framework.permissions import AllowAny, IsAuthenticatedOrReadOnly
+from rest_framework.permissions import AllowAny, IsAuthenticated, IsAuthenticatedOrReadOnly
 from reports.models import Reporte, Localizacion, Usuario, ReporteHistorial
 from reports.pagination import StandardResultsPagination
-from reports.permissions import IsAuthorOrReadOnly
+from reports.permissions import IsAuthorOrStaff
 from reports.serializers import (
     ReporteSerializer,
     ReporteHistorialSerializer,
@@ -52,7 +52,7 @@ class ReporteViewSet(viewsets.ModelViewSet):
     """
     queryset = Reporte.objects.select_related('localizacion', 'usuario').all().order_by('-fecha_captura')
     serializer_class = ReporteSerializer
-    permission_classes = [IsAuthenticatedOrReadOnly, IsAuthorOrReadOnly]
+    permission_classes = [IsAuthenticated, IsAuthorOrStaff]
     pagination_class = StandardResultsPagination
     search_fields = ['titulo', 'descripcion', 'usuario_nombre', 'ubicacion_texto']
     ordering_fields = ['fecha_captura', 'prioridad', 'estado', 'created_at']
@@ -62,6 +62,16 @@ class ReporteViewSet(viewsets.ModelViewSet):
         queryset = super().get_queryset()
         if not getattr(self, 'request', None):
             return queryset
+
+        user = self.request.user
+        if self.action == 'list':
+            if not user or not user.is_authenticated:
+                return queryset.none()
+            if not (user.is_staff or user.is_superuser):
+                if str(user.username).isdigit():
+                    queryset = queryset.filter(usuario__usuario_id=int(user.username))
+                else:
+                    return queryset.none()
 
         filters = {}
 
@@ -157,8 +167,23 @@ class ReporteHistorialViewSet(viewsets.ReadOnlyModelViewSet):
         .order_by('-fecha_cambio')
     )
     serializer_class = ReporteHistorialSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated]
     pagination_class = StandardResultsPagination
     search_fields = ['usuario_nombre', 'campo_modificado', 'valor_nuevo']
     ordering_fields = ['fecha_cambio', 'created_at', 'campo_modificado']
     ordering = ['-fecha_cambio']
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if not getattr(self, 'request', None):
+            return queryset
+
+        user = self.request.user
+        if not user or not user.is_authenticated:
+            return queryset.none()
+        if not (user.is_staff or user.is_superuser):
+            if str(user.username).isdigit():
+                return queryset.filter(reporte__usuario__usuario_id=int(user.username))
+            return queryset.none()
+
+        return queryset

@@ -31,3 +31,23 @@ class IsAuthorOrReadOnly(permissions.BasePermission):
 
         return False
 
+
+class IsAuthorOrStaff(permissions.BasePermission):
+    """
+    Permiso a nivel de objeto que restringe lectura y escritura al autor del reporte
+    o a usuarios con rol staff/administrador (is_staff o is_superuser).
+    """
+
+    def has_object_permission(self, request, view, obj) -> bool:
+        user = request.user
+        if not user or not user.is_authenticated:
+            return False
+
+        if user.is_staff or user.is_superuser:
+            return True
+
+        if hasattr(obj, 'usuario') and obj.usuario:
+            return str(obj.usuario.usuario_id) == str(user.username)
+
+        return False
+

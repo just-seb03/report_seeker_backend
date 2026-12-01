@@ -26,7 +26,7 @@ from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
-from reports.models import Reporte, Localizacion, Usuario
+from reports.models import Reporte, Localizacion, Usuario, ReporteHistorial
 
 
 class ViewSetCrudTests(TestCase):
@@ -272,3 +272,118 @@ class ViewSetCrudTests(TestCase):
         payload = {'id': 99, 'nombre': 'Nuevo Sector', 'activo': True}
         response = self.client.post('/api/v1/localizaciones/', payload, format='json')
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_reporte_list_unauthenticated_returns_401(self):
+        """Verifica que listar reportes sin autenticación retorne 401 Unauthorized."""
+        self.client.force_authenticate(user=None)
+        response = self.client.get('/api/v1/reportes/')
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_reporte_list_non_staff_only_sees_own_reports(self):
+        """Verifica que un usuario no staff/admin solo vea sus propios reportes en el listado."""
+        otro_usuario = Usuario.objects.create(
+            usuario_id=48291,
+            nombre='Carlos Mendoza',
+            correo='carlos@minera.cl',
+            cargo='Supervisor',
+            pin='4321',
+            estado='activo',
+        )
+        otro_reporte = Reporte.objects.create(
+            titulo='Reporte de otro usuario',
+            descripcion='No debe ser visible para 10482',
+            fecha_captura=timezone.now(),
+            usuario=otro_usuario,
+            localizacion=self.localizacion,
+            prioridad='Alta',
+            estado='capturado',
+        )
+
+        # Usuario 10482 (no staff) solo debe ver self.reporte
+        response = self.client.get('/api/v1/reportes/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['count'], 1)
+        self.assertEqual(response.data['results'][0]['id'], self.reporte.id)
+
+        # No puede ver el detalle de otro usuario
+        detail_response = self.client.get(f'/api/v1/reportes/{otro_reporte.pk}/')
+        self.assertEqual(detail_response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_reporte_list_and_detail_staff_or_admin_sees_all(self):
+        """Verifica que un usuario staff o superuser pueda ver reportes de todos los usuarios."""
+        otro_usuario = Usuario.objects.create(
+            usuario_id=48291,
+            nombre='Carlos Mendoza',
+            correo='carlos@minera.cl',
+            cargo='Supervisor',
+            pin='4321',
+            estado='activo',
+        )
+        otro_reporte = Reporte.objects.create(
+            titulo='Reporte de otro usuario',
+            descripcion='Visible para staff/admin',
+            fecha_captura=timezone.now(),
+            usuario=otro_usuario,
+            localizacion=self.localizacion,
+            prioridad='Alta',
+            estado='capturado',
+        )
+
+        staff_user = User.objects.create_user(username='supervisor', is_staff=True)
+        self.client.force_authenticate(user=staff_user)
+
+        response = self.client.get('/api/v1/reportes/')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['count'], 2)
+
+        detail_response = self.client.get(f'/api/v1/reportes/{otro_reporte.pk}/')
+        self.assertEqual(detail_response.status_code, status.HTTP_200_OK)
+
+    def test_historial_list_non_staff_only_sees_own_reports_history(self):
+        """Verifica que /api/v1/historial/ filtre por autor para no-staff y muestre todo a staff."""
+        otro_usuario = Usuario.objects.create(
+            usuario_id=48291,
+            nombre='Carlos Mendoza',
+            correo='carlos@minera.cl',
+            cargo='Supervisor',
+            pin='4321',
+            estado='activo',
+        )
+        otro_reporte = Reporte.objects.create(
+            titulo='Reporte ajeno',
+            descripcion='Detalle',
+            fecha_captura=timezone.now(),
+            usuario=otro_usuario,
+            localizacion=self.localizacion,
+            prioridad='Media',
+            estado='capturado',
+        )
+        ReporteHistorial.objects.create(
+            reporte=self.reporte,
+            usuario=self.usuario,
+            campo_modificado='estado',
+            valor_anterior='capturado',
+            valor_nuevo='en_revision',
+            fecha_cambio=timezone.now(),
+        )
+        ReporteHistorial.objects.create(
+            reporte=otro_reporte,
+            usuario=otro_usuario,
+            campo_modificado='estado',
+            valor_anterior='capturado',
+            valor_nuevo='resuelto',
+            fecha_cambio=timezone.now(),
+        )
+
+        # No staff solo ve el historial de su propio reporte
+        res_user = self.client.get('/api/v1/historial/')
+        self.assertEqual(res_user.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_user.data['count'], 1)
+        self.assertEqual(res_user.data['results'][0]['reporte'], self.reporte.id)
+
+        # Staff ve todo el historial
+        staff_user = User.objects.create_user(username='admin_staff', is_staff=True)
+        self.client.force_authenticate(user=staff_user)
+        res_staff = self.client.get('/api/v1/historial/')
+        self.assertEqual(res_staff.status_code, status.HTTP_200_OK)
+        self.assertEqual(res_staff.data['count'], 2)
