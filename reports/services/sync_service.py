@@ -44,6 +44,21 @@ def procesar_push_sincronizacion(reportes_data: List[Dict[str, Any]], historial_
     synced_historial = []
 
     with transaction.atomic():
+        # Pre-cargar entidades relacionadas en memoria para evitar consultas N+1
+        usuario_ids = {r.get('usuario_id') for r in reportes_data if r.get('usuario_id')}
+        usuario_ids |= {h.get('usuario_id') for h in historial_data if h.get('usuario_id')}
+        usuarios_map = Usuario.objects.in_bulk(usuario_ids) if usuario_ids else {}
+
+        loc_ids = {r.get('ubicacion_id') for r in reportes_data if r.get('ubicacion_id')}
+        locs_id_map = Localizacion.objects.in_bulk(loc_ids) if loc_ids else {}
+
+        loc_nombres = {r.get('ubicacion') for r in reportes_data if not r.get('ubicacion_id') and r.get('ubicacion')}
+        locs_name_map = (
+            {loc.nombre: loc for loc in Localizacion.objects.filter(nombre__in=loc_nombres)}
+            if loc_nombres
+            else {}
+        )
+
         # -------------------------------------------------------------
         # 1. Sincronización de Incidencias / Reportes
         # -------------------------------------------------------------
@@ -51,16 +66,8 @@ def procesar_push_sincronizacion(reportes_data: List[Dict[str, Any]], historial_
             rep_uuid = rep['uuid']
             local_id = rep.get('local_id')
 
-            # Resolver relaciones de clave foránea de forma tolerante a fallos
-            usuario = None
-            if rep.get('usuario_id'):
-                usuario = Usuario.objects.filter(usuario_id=rep['usuario_id']).first()
-
-            localizacion = None
-            if rep.get('ubicacion_id'):
-                localizacion = Localizacion.objects.filter(id=rep['ubicacion_id']).first()
-            elif rep.get('ubicacion'):
-                localizacion = Localizacion.objects.filter(nombre=rep['ubicacion']).first()
+            usuario = usuarios_map.get(rep.get('usuario_id'))
+            localizacion = locs_id_map.get(rep.get('ubicacion_id')) or locs_name_map.get(rep.get('ubicacion'))
 
             valores_defecto = {
                 'titulo': rep['titulo'],
@@ -95,20 +102,25 @@ def procesar_push_sincronizacion(reportes_data: List[Dict[str, Any]], historial_
         # -------------------------------------------------------------
         # 2. Sincronización de Auditoría / Historial de Cambios
         # -------------------------------------------------------------
+        rep_uuids = {h['reporte_uuid'] for h in historial_data if h.get('reporte_uuid')}
+        reportes_map = (
+            {r.uuid: r for r in Reporte.objects.filter(uuid__in=rep_uuids)}
+            if rep_uuids
+            else {}
+        )
+
         for hist in historial_data:
             hist_uuid = hist['uuid']
             local_id = hist.get('local_id')
             rep_uuid = hist['reporte_uuid']
 
-            reporte_obj = Reporte.objects.filter(uuid=rep_uuid).first()
+            reporte_obj = reportes_map.get(rep_uuid)
             if not reporte_obj:
                 # Si el reporte padre no existe, omitir para no romper el lote completo
                 logger.warning(f"Historial huérfano omitido: reporte UUID {rep_uuid} no encontrado.")
                 continue
 
-            usuario = None
-            if hist.get('usuario_id'):
-                usuario = Usuario.objects.filter(usuario_id=hist['usuario_id']).first()
+            usuario = usuarios_map.get(hist.get('usuario_id'))
 
             hist_defaults = {
                 'reporte': reporte_obj,
@@ -155,11 +167,21 @@ def obtener_conjuntos_pull(since_dt: Optional[datetime] = None):
     if since_dt:
         locs_qs = Localizacion.objects.filter(updated_at__gte=since_dt, activo=True)
         users_qs = Usuario.objects.filter(updated_at__gte=since_dt)
-        reportes_qs = Reporte.objects.filter(updated_at__gte=since_dt).order_by('-fecha_captura')
+        reportes_qs = (
+            Reporte.objects
+            .select_related('localizacion', 'usuario')
+            .filter(updated_at__gte=since_dt)
+            .order_by('-fecha_captura')[:200]
+        )
     else:
         locs_qs = Localizacion.objects.filter(activo=True)
         users_qs = Usuario.objects.filter(estado='activo')
-        reportes_qs = Reporte.objects.all().order_by('-fecha_captura')[:100]
+        reportes_qs = (
+            Reporte.objects
+            .select_related('localizacion', 'usuario')
+            .all()
+            .order_by('-fecha_captura')[:100]
+        )
 
     return locs_qs, users_qs, reportes_qs, ahora
 
