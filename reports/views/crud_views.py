@@ -135,11 +135,26 @@ class UsuarioViewSet(viewsets.ReadOnlyModelViewSet):
 
     queryset = Usuario.objects.all().order_by('usuario_id')
     serializer_class = UsuarioPublicSerializer
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated]
     pagination_class = StandardResultsPagination
     search_fields = ['nombre', 'correo', 'cargo']
     ordering_fields = ['usuario_id', 'nombre', 'cargo']
     ordering = ['usuario_id']
+
+    def get_queryset(self):
+        queryset = super().get_queryset()
+        if not getattr(self, 'request', None):
+            return queryset
+
+        user = self.request.user
+        if not user or not user.is_authenticated:
+            return queryset.none()
+        if not (user.is_staff or user.is_superuser):
+            if str(user.username).isdigit():
+                return queryset.filter(usuario_id=int(user.username))
+            return queryset.none()
+
+        return queryset
 
 
 class ReporteHistorialViewSet(viewsets.ReadOnlyModelViewSet):
