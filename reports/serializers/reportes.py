@@ -100,8 +100,8 @@ class SyncPushPayloadSerializer(serializers.Serializer):
     Dónde se utiliza:
     - En `SyncPushView` (`/api/v1/sync/push/`), consumido directamente por `SyncService.ts`.
     """
-    reportes = ReportePushItemSerializer(many=True, required=False, default=[])
-    historial = ReporteHistorialItemSerializer(many=True, required=False, default=[])
+    reportes = ReportePushItemSerializer(many=True, required=False, default=[], max_length=200)
+    historial = ReporteHistorialItemSerializer(many=True, required=False, default=[], max_length=200)
 
 
 class ReportePullSerializer(serializers.ModelSerializer):

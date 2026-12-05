@@ -14,7 +14,7 @@ Dónde se utiliza:
 
 from django.utils.dateparse import parse_datetime
 from rest_framework import status
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -45,7 +45,7 @@ class SyncPushView(APIView):
     - En `SyncService.ts` de la aplicación móvil cuando el dispositivo recupera conectividad
       y vacía su cola local de registros pendientes de subida.
     """
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated]
     throttle_scope = 'sync_push'
 
     def post(self, request):
@@ -78,7 +78,7 @@ class SyncPullView(APIView):
     - En el arranque de la aplicación móvil y en cada ciclo de sincronización de `SyncService.ts`
       para actualizar los catálogos maestros (usuarios, localizaciones) y reportes recientes en SQLite local.
     """
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated]
     throttle_scope = 'sync_pull'
 
     def get(self, request):

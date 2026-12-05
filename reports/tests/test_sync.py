@@ -4,6 +4,7 @@ Pruebas unitarias para Serializadores y Protocolo de Sincronización Idempotente
 
 import uuid
 from datetime import timedelta
+from django.contrib.auth.models import User
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -32,6 +33,11 @@ class Phase4SerializerAndSyncTests(TestCase):
             id=1,
             nombre='Nivel Central - Túnel 4',
             activo=True
+        )
+        self.django_user = User.objects.create_user(
+            username=str(self.usuario.usuario_id),
+            email=self.usuario.correo,
+            password='pin',
         )
         # 1x1 pixel transparent PNG in Base64
         self.dummy_base64 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII="
@@ -82,6 +88,7 @@ class Phase4SerializerAndSyncTests(TestCase):
 
     def test_sync_push_idempotency(self):
         """Verifica procesamiento idempotente en lote para reportes y auditoría sin duplicaciones."""
+        self.client.force_authenticate(user=self.django_user)
         push_url = reverse('api_sync_push')
         rep_uuid = str(uuid.uuid4())
         hist_uuid = str(uuid.uuid4())
@@ -160,6 +167,7 @@ class Phase4SerializerAndSyncTests(TestCase):
             estado='capturado'
         )
 
+        self.client.force_authenticate(user=self.django_user)
         pull_url = reverse('api_sync_pull')
         response = self.client.get(f"{pull_url}?since={checkpoint.isoformat()}")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
