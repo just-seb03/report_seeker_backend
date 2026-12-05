@@ -3,6 +3,7 @@ set -euo pipefail
 
 PORT="${PORT:-8000}"
 PID_FILE="/tmp/report_seeker_backend.pid"
+OLLAMA_PID_FILE="/tmp/report_seeker_ollama.pid"
 
 detect_mysql_service() {
   for svc in mysqld mysql mariadb; do
@@ -66,6 +67,23 @@ if MYSQL_SVC="$(detect_mysql_service)"; then
     sudo systemctl stop "$MYSQL_SVC"
   else
     echo " -> ${MYSQL_SVC} ya estaba detenido."
+  fi
+fi
+
+# 4. Detener Ollama
+if [[ -f "$OLLAMA_PID_FILE" ]]; then
+  OLLAMA_PID="$(cat "$OLLAMA_PID_FILE")"
+  if kill -0 "$OLLAMA_PID" 2>/dev/null; then
+    echo " -> Deteniendo ollama serve (PID ${OLLAMA_PID})..."
+    kill "$OLLAMA_PID" 2>/dev/null || true
+  fi
+  rm -f "$OLLAMA_PID_FILE"
+elif systemctl list-unit-files "ollama.service" --no-legend 2>/dev/null | grep -q "^ollama\.service"; then
+  if systemctl is-active --quiet ollama 2>/dev/null; then
+    echo " -> Deteniendo servicio ollama..."
+    sudo systemctl stop ollama
+  else
+    echo " -> ollama ya estaba detenido."
   fi
 fi
 
