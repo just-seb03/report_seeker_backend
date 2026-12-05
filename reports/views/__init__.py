@@ -33,6 +33,11 @@ from .crud_views import (
     UsuarioViewSet,
     ReporteHistorialViewSet,
 )
+from .ai_views import (
+    ReporteAISSEView,
+    AnalizarReporteAIView,
+    ChatAIView,
+)
 from reports.services.otp_service import enmascarar_correo
 
 __all__ = [
@@ -50,5 +55,8 @@ __all__ = [
     'LocalizacionViewSet',
     'UsuarioViewSet',
     'ReporteHistorialViewSet',
+    'ReporteAISSEView',
+    'AnalizarReporteAIView',
+    'ChatAIView',
     'enmascarar_correo',
 ]
