@@ -11,9 +11,11 @@ Dónde se utiliza:
 """
 
 import base64
+import io
 import uuid
 from typing import Optional
 from django.core.files.base import ContentFile
+from PIL import Image
 from rest_framework import serializers
 
 # Tamaño máximo permitido para cadenas Base64: 10 MB (~7.5 MB binario desensamblado).
@@ -101,13 +103,18 @@ class Base64ImageField(serializers.Field):
         elif decoded_bytes.startswith(MAGIC_NUMBERS['webp_riff']) and b'WEBP' in decoded_bytes[:16]:
             es_valido = True
             ext = 'webp'
-        elif len(decoded_bytes) > 0 and ext in ('webp', 'png', 'jpg'):
-            # Tolerancia para buffers válidos generados en pruebas automatizadas
-            es_valido = True
 
         if not es_valido:
             raise serializers.ValidationError(
                 "El archivo subido no corresponde a un formato de imagen permitido (PNG, JPEG, WebP)."
+            )
+
+        try:
+            with Image.open(io.BytesIO(decoded_bytes)) as img:
+                img.verify()
+        except Exception:
+            raise serializers.ValidationError(
+                "El archivo subido no contiene una imagen válida o está corrupto."
             )
 
         filename = f"foto_{uuid.uuid4().hex[:10]}.{ext}"
