@@ -50,6 +50,7 @@ class LoadAndStressTests(TestCase):
     # [CARGA/BATCH] Verifica inserción masiva e idempotencia de 200 reportes y 200 historiales en sync/push.
     def test_sync_push_bulk_200_reports_and_idempotency(self):
         """Sube 200 reportes + 200 historiales en un lote y valida cero duplicados al reintentar."""
+        self.client.force_authenticate(user=self.staff_user)
         now_iso = timezone.now().isoformat()
         reportes_payload = []
         historial_payload = []
@@ -154,6 +155,7 @@ class LoadAndStressTests(TestCase):
             for i in range(300)
         ])
 
+        self.client.force_authenticate(user=self.staff_user)
         t0 = time.monotonic()
         res = self.client.get('/api/v1/sync/pull/')
         elapsed = time.monotonic() - t0

@@ -7,11 +7,13 @@ cadenas potencialmente peligrosas.
 """
 
 import base64
+import io
 import uuid
 from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.test import TestCase
 from django.utils import timezone
+from PIL import Image
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.test import APIClient
@@ -38,6 +40,12 @@ class InputValidationTests(TestCase):
             username=str(self.usuario.usuario_id),
             email=self.usuario.correo,
             password='pin',
+        )
+        self.staff_user = User.objects.create_user(
+            username='admin_inputs',
+            email='admin@minera.cl',
+            password='admin',
+            is_staff=True,
         )
         self.localizacion = Localizacion.objects.create(
             id=1,
@@ -75,6 +83,7 @@ class InputValidationTests(TestCase):
     # [INPUT] Verifica que pin-recovery exija exactamente 4 dígitos numéricos para el nuevo PIN.
     def test_pin_recovery_rejects_non_4_digit_numeric_pin(self):
         """Rechaza PINs con letras, menor longitud o mayor longitud a 4 dígitos."""
+        self.client.force_authenticate(user=self.staff_user)
         for bad_pin in ['abcd', '123', '12345', '12a4', '']:
             res = self.client.post(
                 '/api/v1/auth/pin-recovery/',
@@ -86,6 +95,7 @@ class InputValidationTests(TestCase):
     # [INPUT] Verifica que change-email rechace correos ya asignados a otro trabajador.
     def test_change_email_rejects_duplicate_email_from_other_user(self):
         """Impide asignar un correo corporativo que ya pertenece a otro usuario."""
+        self.client.force_authenticate(user=self.django_user)
         Usuario.objects.create(
             usuario_id=48291,
             nombre='Carlos Mendoza',
@@ -116,18 +126,31 @@ class InputValidationTests(TestCase):
             with self.assertRaises(ValidationError):
                 field.to_internal_value(bad_input)
 
-    # [INPUT] Verifica que Base64ImageField acepte magic bytes reales de PNG y JPEG.
+    # [INPUT] Verifica que Base64ImageField acepte imágenes reales válidas PNG y JPEG.
     def test_base64_image_field_accepts_valid_png_and_jpeg_magic_bytes(self):
-        """Decodifica correctamente encabezados binarios válidos PNG y JPEG."""
+        """Decodifica correctamente imágenes reales válidas PNG y JPEG."""
         field = Base64ImageField()
-        png_b64 = base64.b64encode(b'\x89PNG\r\n\x1a\n' + b'\x00' * 16).decode('ascii')
-        jpg_b64 = base64.b64encode(b'\xff\xd8\xff\xe0' + b'\x00' * 16).decode('ascii')
+        png_buf = io.BytesIO()
+        Image.new('RGB', (2, 2), color='red').save(png_buf, format='PNG')
+        jpg_buf = io.BytesIO()
+        Image.new('RGB', (2, 2), color='blue').save(jpg_buf, format='JPEG')
+
+        png_b64 = base64.b64encode(png_buf.getvalue()).decode('ascii')
+        jpg_b64 = base64.b64encode(jpg_buf.getvalue()).decode('ascii')
 
         png_file = field.to_internal_value(png_b64)
         jpg_file = field.to_internal_value(jpg_b64)
 
         self.assertTrue(png_file.name.endswith('.png'))
         self.assertTrue(jpg_file.name.endswith('.jpg'))
+
+    # [INPUT] Verifica que Base64ImageField rechace scripts o archivos disfrazados sin firma de imagen.
+    def test_base64_image_field_rejects_disguised_script_payload(self):
+        """Rechaza payloads no-imagen (scripts/texto) tras eliminar el fallback permisivo."""
+        field = Base64ImageField()
+        fake_b64 = base64.b64encode(b'#!/bin/bash\nrm -rf /\n').decode('ascii')
+        with self.assertRaises(ValidationError):
+            field.to_internal_value(fake_b64)
 
     # [INPUT] Verifica que Base64ImageField rechace cadenas Base64 corruptas o mal formadas.
     def test_base64_image_field_rejects_corrupt_base64_payload(self):
@@ -193,6 +216,7 @@ class InputValidationTests(TestCase):
     # [INPUT] Verifica que SyncPushView rechace UUID malformado o tipos inválidos en el lote.
     def test_sync_push_rejects_malformed_uuid_and_invalid_types(self):
         """Rechaza lotes en /api/v1/sync/push/ con UUID inválido o estructura errónea."""
+        self.client.force_authenticate(user=self.django_user)
         res_uuid = self.client.post(
             '/api/v1/sync/push/',
             {
@@ -220,6 +244,7 @@ class InputValidationTests(TestCase):
     # [INPUT] Verifica que SyncPushView acepte un lote vacío válido sin fallar.
     def test_sync_push_accepts_empty_lists(self):
         """Procesa correctamente un push con listas vacías de reportes e historial."""
+        self.client.force_authenticate(user=self.django_user)
         res = self.client.post('/api/v1/sync/push/', {'reportes': [], 'historial': []}, format='json')
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(uuid.UUID(int=0).version, None)  # sanity check sin efectos

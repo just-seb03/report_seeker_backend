@@ -71,6 +71,7 @@ class OutputContractTests(TestCase):
     # [OUTPUT] Verifica la estructura paginada y exclusión de PIN en /api/v1/usuarios/.
     def test_usuarios_output_pagination_and_no_pin(self):
         """Comprueba paginación estándar y ausencia de campo pin en /api/v1/usuarios/."""
+        self.client.force_authenticate(user=self.django_user)
         res = self.client.get('/api/v1/usuarios/')
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         for key in ('count', 'next', 'previous', 'results'):
@@ -130,6 +131,7 @@ class OutputContractTests(TestCase):
     # [OUTPUT] Verifica la estructura exacta de /api/v1/sync/pull/ y el filtrado delta (?since=).
     def test_sync_pull_output_structure_and_delta(self):
         """Comprueba la estructura de catálogos/reportes y el filtro incremental ?since=."""
+        self.client.force_authenticate(user=self.django_user)
         res_full = self.client.get('/api/v1/sync/pull/')
         self.assertEqual(res_full.status_code, status.HTTP_200_OK)
         self.assertIn('server_timestamp', res_full.data)

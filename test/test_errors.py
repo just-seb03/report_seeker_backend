@@ -84,9 +84,19 @@ class ErrorHandlingTests(TestCase):
 
     # [ERROR 401] Verifica que endpoints protegidos rechacen peticiones sin autenticación.
     def test_protected_endpoints_unauthenticated_return_401(self):
-        """Retorna 401 Unauthorized en reportes, historial y escritura de localizaciones sin sesión."""
+        """Retorna 401 Unauthorized en reportes, historial, usuarios, sync y escritura sin sesión."""
         self.assertEqual(self.client.get('/api/v1/reportes/').status_code, status.HTTP_401_UNAUTHORIZED)
         self.assertEqual(self.client.get('/api/v1/historial/').status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(self.client.get('/api/v1/usuarios/').status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(self.client.get('/api/v1/sync/pull/').status_code, status.HTTP_401_UNAUTHORIZED)
+        self.assertEqual(
+            self.client.post('/api/v1/sync/push/', {'reportes': [], 'historial': []}, format='json').status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+        self.assertEqual(
+            self.client.post('/api/v1/auth/pin-recovery/', {'usuario_id': 10482, 'nuevo_pin': '9999'}, format='json').status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
         self.assertEqual(
             self.client.post('/api/v1/localizaciones/', {'id': 9, 'nombre': 'X'}, format='json').status_code,
             status.HTTP_401_UNAUTHORIZED,
