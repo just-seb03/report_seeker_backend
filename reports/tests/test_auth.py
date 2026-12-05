@@ -3,6 +3,7 @@ Pruebas unitarias para el Portal de Autoservicio y Flujos de Recuperación de PI
 """
 
 from datetime import timedelta
+from django.contrib.auth.models import User
 from django.core import mail
 from django.test import TestCase
 from django.urls import reverse
@@ -36,6 +37,17 @@ class AuthPortalAndRecoveryTests(TestCase):
             pin='4321',
             habilitar_sumario=False,
             estado='activo',
+        )
+        self.django_user = User.objects.create_user(
+            username=str(self.usuario.usuario_id),
+            email=self.usuario.correo,
+            password='pin',
+        )
+        self.admin_user = User.objects.create_user(
+            username='admin_auth_test',
+            email='admin@minera.cl',
+            password='admin',
+            is_staff=True,
         )
 
     def test_auth_portal_web_renders_ok(self):
@@ -71,7 +83,8 @@ class AuthPortalAndRecoveryTests(TestCase):
         self.assertFalse(response.data['valido'])
 
     def test_pin_recovery_flow(self):
-        """Verifica el restablecimiento de PIN y posterior login con la nueva clave."""
+        """Verifica el restablecimiento de PIN (solo staff/admin) y posterior login con la nueva clave."""
+        self.client.force_authenticate(user=self.admin_user)
         url_recovery = reverse('api_auth_pin_recovery')
         response = self.client.post(url_recovery, {
             'usuario_id': 10482,
@@ -99,6 +112,7 @@ class AuthPortalAndRecoveryTests(TestCase):
 
     def test_pin_recovery_without_correo_and_alias(self):
         """Verifica cambio de PIN sin enviar correo (usando alias 'pin' o 'nuevo_pin')."""
+        self.client.force_authenticate(user=self.admin_user)
         url_recovery = reverse('api_auth_pin_recovery')
 
         # Probar usando 'pin' como número entero y sin correo
@@ -122,6 +136,7 @@ class AuthPortalAndRecoveryTests(TestCase):
 
     def test_pin_recovery_invalid_pin_format(self):
         """Rechaza PINs que no tengan exactamente 4 dígitos numéricos."""
+        self.client.force_authenticate(user=self.admin_user)
         url = reverse('api_auth_pin_recovery')
         # 3 dígitos
         res1 = self.client.post(url, {'usuario_id': 10482, 'correo': 'sebastian@minera.cl', 'nuevo_pin': '123'}, format='json')
@@ -137,6 +152,7 @@ class AuthPortalAndRecoveryTests(TestCase):
 
     def test_change_email_success(self):
         """Verifica actualización de correo corporativo validando el PIN actual."""
+        self.client.force_authenticate(user=self.django_user)
         url = reverse('api_auth_change_email')
         response = self.client.post(url, {
             'usuario_id': 10482,
@@ -151,6 +167,7 @@ class AuthPortalAndRecoveryTests(TestCase):
 
     def test_change_email_invalid_pin(self):
         """Falla si el PIN actual es incorrecto."""
+        self.client.force_authenticate(user=self.django_user)
         url = reverse('api_auth_change_email')
         response = self.client.post(url, {
             'usuario_id': 10482,
@@ -162,6 +179,7 @@ class AuthPortalAndRecoveryTests(TestCase):
 
     def test_change_email_duplicate_rejected(self):
         """Rechaza si el nuevo correo ya pertenece a otro trabajador activo."""
+        self.client.force_authenticate(user=self.django_user)
         url = reverse('api_auth_change_email')
         response = self.client.post(url, {
             'usuario_id': 10482,

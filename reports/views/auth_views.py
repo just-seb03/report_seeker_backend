@@ -24,7 +24,7 @@ from django.shortcuts import render
 from django.views.generic import View
 from rest_framework import status
 from rest_framework.authtoken.models import Token
-from rest_framework.permissions import AllowAny
+from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -155,6 +155,7 @@ class VerifyWorkerView(APIView):
       operaciones sensibles o inicio de flujos de soporte.
     """
     permission_classes = [AllowAny]
+    throttle_scope = 'login'
 
     def post(self, request):
         serializer = VerifyWorkerSerializer(data=request.data)
@@ -177,13 +178,11 @@ class PinRecoveryView(APIView):
     """
     POST /api/v1/auth/pin-recovery/
     
-    Permite restablecer directamente el PIN de acceso de un operario activo tras validar
-    su número de credencial y datos registrados.
-    
-    Dónde se utiliza:
-    - En flujos de recuperación directa administrada o soporte asistido en terreno.
+    Permite restablecer directamente el PIN de acceso de un operario activo.
+    Restringido a administradores (is_staff) para evitar toma de cuentas sin OTP.
     """
-    permission_classes = [AllowAny]
+    permission_classes = [IsAdminUser]
+    throttle_scope = 'login'
 
     def post(self, request):
         serializer = PinRecoverySerializer(data=request.data)
@@ -208,7 +207,6 @@ class PinRecoveryView(APIView):
             'status': 'success',
             'message': 'PIN actualizado con éxito. Ya puedes ingresar en la app con tu nueva clave.',
             'usuario_id': usuario.usuario_id,
-            'pin': nuevo_pin,
         }, status=status.HTTP_200_OK)
 
 
@@ -222,7 +220,8 @@ class ChangeEmailView(APIView):
     - En el modal de configuración de perfil de la aplicación móvil (`ChangeEmailModal.tsx`).
     - En la pestaña de cambio de correo del portal web de autoservicio (`auth_portal.html`).
     """
-    permission_classes = [AllowAny]
+    permission_classes = [IsAuthenticated]
+    throttle_scope = 'login'
 
     def post(self, request):
         serializer = ChangeEmailSerializer(data=request.data)
@@ -230,6 +229,12 @@ class ChangeEmailView(APIView):
             return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
         usuario = serializer.validated_data['usuario']
+        if not (request.user.is_staff or request.user.is_superuser) and str(request.user.username) != str(usuario.usuario_id):
+            return Response(
+                {'error': 'No tienes permisos para modificar el correo de otro usuario.'},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
         nuevo_correo = serializer.validated_data['nuevo_correo']
 
         usuario.correo = nuevo_correo
@@ -310,6 +315,7 @@ class VerifyPinResetView(APIView):
     - En la confirmación de nueva clave del portal web de autoservicio (`auth_portal.html`).
     """
     permission_classes = [AllowAny]
+    throttle_scope = 'login'
 
     def post(self, request):
         serializer = VerifyPinResetSerializer(data=request.data)
@@ -327,7 +333,6 @@ class VerifyPinResetView(APIView):
             'status': 'success',
             'message': 'PIN actualizado con éxito. Ya puedes ingresar en la app con tu nueva clave.',
             'usuario_id': usuario.usuario_id,
-            'pin': nuevo_pin,
         }, status=status.HTTP_200_OK)
 
 
