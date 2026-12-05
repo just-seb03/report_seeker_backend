@@ -227,8 +227,9 @@ REST_FRAMEWORK = {
         'anon': '120/minute',          # Tasa global para clientes anónimos
         'login': '15/minute',          # Máximo 15 intentos de login por IP/minuto (anti fuerza bruta)
         'otp_request': '5/minute',     # Máximo 5 solicitudes OTP por minuto (anti saturación SMTP)
-        'sync_pull': '60/minute',      # Límite para descarga de catálogos
-        'sync_push': '60/minute',      # Límite para subida en lote
+        # Ajustado según brecha medida en test.test_load_and_stress (~595 req/min pull, ~68 req/min push masivo)
+        'sync_pull': os.environ.get('THROTTLE_SYNC_PULL', '595/minute'),
+        'sync_push': os.environ.get('THROTTLE_SYNC_PUSH', '68/minute'),
     },
 }
 
