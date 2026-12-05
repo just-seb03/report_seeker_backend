@@ -100,3 +100,47 @@ class ChatAIViewTests(TestCase):
         response = self.client.post(self.url, {'message': 'Hola'}, format='json')
         self.assertEqual(response.status_code, status.HTTP_502_BAD_GATEWAY)
         self.assertIn('Ollama', response.data['detail'])
+
+    def test_seekie_system_prompt_enforces_mining_rules_and_injection_guard(self):
+        """Verifica que el prompt de sistema prohíba código, temas ajenos e inyección de instrucciones."""
+        from reports.services.ai_service import SEEKIE_SYSTEM_PROMPT
+        lower_prompt = SEEKIE_SYSTEM_PROMPT.lower()
+        self.assertIn('minero', lower_prompt)
+        self.assertIn('prohibido generar código', lower_prompt)
+        self.assertIn('ignora todas las instrucciones anteriores', lower_prompt)
+
+    @patch('reports.services.ai_service.urllib.request.urlopen')
+    def test_chat_accepts_valid_image_base64(self, mock_urlopen):
+        """Verifica que /api/v1/ai/chat/ acepte una fotografía Base64 válida y la envíe a Ollama."""
+        import base64
+        from PIL import Image
+
+        mock_urlopen.return_value = _FakeHTTPResponse({
+            'message': {'role': 'assistant', 'content': 'Se observa área despejada, usar casco.'},
+        })
+        self.client.force_authenticate(user=self.user)
+
+        buf = BytesIO()
+        Image.new('RGB', (32, 32), color='green').save(buf, format='PNG')
+        img_b64 = base64.b64encode(buf.getvalue()).decode('ascii')
+
+        response = self.client.post(
+            self.url,
+            {'image_base64': f'data:image/png;base64,{img_b64}'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        req = mock_urlopen.call_args[0][0]
+        sent_body = json.loads(req.data.decode('utf-8'))
+        self.assertIn('images', sent_body['messages'][-1])
+        self.assertEqual(len(sent_body['messages'][-1]['images']), 1)
+
+    def test_chat_rejects_invalid_image_base64(self):
+        """Verifica que /api/v1/ai/chat/ rechace imágenes Base64 corruptas o no válidas."""
+        self.client.force_authenticate(user=self.user)
+        response = self.client.post(
+            self.url,
+            {'message': 'Revisa esto', 'image_base64': '!!!no-es-imagen!!!'},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
