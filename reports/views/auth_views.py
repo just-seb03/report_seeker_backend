@@ -129,10 +129,18 @@ class LoginView(APIView):
         cache.delete(lockout_key)
 
         # Sincronizar o crear el registro correspondiente en auth.User para emisión del token DRF
+        is_supervisor = bool(usuario.habilitar_sumario)
         django_user, _ = User.objects.get_or_create(
             username=str(usuario.usuario_id),
-            defaults={'first_name': usuario.nombre, 'email': usuario.correo}
+            defaults={
+                'first_name': usuario.nombre,
+                'email': usuario.correo,
+                'is_staff': is_supervisor,
+            }
         )
+        if django_user.is_staff != is_supervisor:
+            django_user.is_staff = is_supervisor
+            django_user.save(update_fields=['is_staff'])
         token, _ = Token.objects.get_or_create(user=django_user)
 
         user_data = UsuarioPublicSerializer(usuario, context={'request': request}).data
