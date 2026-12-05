@@ -155,9 +155,24 @@ class ChatAIView(APIView):
         if raw_message is None:
             raw_message = request.data.get('mensaje')
 
-        if not isinstance(raw_message, str) or not raw_message.strip():
+        raw_image = (
+            request.data.get('image_base64')
+            or request.data.get('fotografia_base64')
+            or request.data.get('image')
+        )
+
+        has_text = isinstance(raw_message, str) and bool(raw_message.strip())
+        has_image = isinstance(raw_image, str) and bool(raw_image.strip())
+
+        if not has_text and not has_image:
             return Response(
-                {'detail': 'El campo message es obligatorio y debe ser texto no vacío.'},
+                {'detail': 'Debes enviar un mensaje de texto o una fotografía.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if raw_message is not None and not isinstance(raw_message, str):
+            return Response(
+                {'detail': 'El campo message debe ser texto.'},
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -168,8 +183,25 @@ class ChatAIView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        imagen_bytes = None
+        if has_image:
+            from reports.serializers.common import Base64ImageField
+            from rest_framework.exceptions import ValidationError as DRFValidationError
+            try:
+                content_file = Base64ImageField().to_internal_value(raw_image)
+                imagen_bytes = content_file.read() if content_file else None
+            except DRFValidationError as exc:
+                return Response(
+                    {'detail': str(exc.detail[0]) if isinstance(exc.detail, list) else str(exc.detail)},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
         try:
-            respuesta = chatear_con_ia(mensaje=raw_message, historial=history)
+            respuesta = chatear_con_ia(
+                mensaje=raw_message or '',
+                historial=history,
+                imagen_bytes=imagen_bytes,
+            )
         except Exception as exc:
             return Response(
                 {'detail': f'Error comunicándose con Ollama: {exc}'},
