@@ -7,6 +7,8 @@ PORT="${PORT:-8000}"
 FIXED_URL="https://fedora.tail655576.ts.net"
 PID_FILE="/tmp/report_seeker_backend.pid"
 LOG_FILE="/tmp/report_seeker_backend.log"
+OLLAMA_PID_FILE="/tmp/report_seeker_ollama.pid"
+OLLAMA_LOG_FILE="/tmp/report_seeker_ollama.log"
 
 detect_mysql_service() {
   for svc in mysqld mysql mariadb; do
@@ -93,7 +95,23 @@ if ! sudo tailscale funnel --bg "${PORT}"; then
   echo " -> ADVERTENCIA: No se pudo activar Tailscale Funnel automáticamente."
 fi
 
-# 3. Backend Django
+# 3. Ollama (IA Multimodal local)
+if command -v ollama >/dev/null 2>&1; then
+  if curl -fsS "http://127.0.0.1:11434/api/tags" >/dev/null 2>&1; then
+    echo " -> Ollama ya está activo en 127.0.0.1:11434."
+  elif systemctl list-unit-files "ollama.service" --no-legend 2>/dev/null | grep -q "^ollama\.service"; then
+    echo " -> Iniciando servicio ollama..."
+    sudo systemctl start ollama
+  else
+    echo " -> Iniciando 'ollama serve' en segundo plano..."
+    nohup ollama serve >"$OLLAMA_LOG_FILE" 2>&1 &
+    echo "$!" >"$OLLAMA_PID_FILE"
+  fi
+else
+  echo " -> ADVERTENCIA: Ollama no está instalado; el análisis IA no estará disponible."
+fi
+
+# 4. Backend Django
 if [[ -f "$PID_FILE" ]] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; then
   echo " -> El servidor Django ya está corriendo (PID $(cat "$PID_FILE"))."
 else

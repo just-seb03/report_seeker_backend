@@ -18,11 +18,13 @@ Dónde se utiliza:
 - Consumidos por la interfaz navegable de DRF y herramientas de supervisión externa.
 """
 
+from django.db import transaction
 from rest_framework import viewsets
 from rest_framework.permissions import AllowAny, IsAuthenticated, IsAuthenticatedOrReadOnly
 from reports.models import Reporte, Localizacion, Usuario, ReporteHistorial
 from reports.pagination import StandardResultsPagination
 from reports.permissions import IsAuthorOrStaff
+from reports.services.ai_service import encolar_analisis_reporte
 from reports.serializers import (
     ReporteSerializer,
     ReporteHistorialSerializer,
@@ -96,13 +98,16 @@ class ReporteViewSet(viewsets.ModelViewSet):
                 usuario_op = Usuario.objects.filter(usuario_id=int(self.request.user.username)).first()
 
         if usuario_op:
-            serializer.save(
+            reporte = serializer.save(
                 usuario=usuario_op,
                 usuario_nombre=usuario_op.nombre,
                 usuario_cargo=usuario_op.cargo
             )
         else:
-            serializer.save()
+            reporte = serializer.save()
+
+        if reporte.fotografia:
+            transaction.on_commit(lambda rid=reporte.id: encolar_analisis_reporte(rid))
 
 
 class LocalizacionViewSet(viewsets.ModelViewSet):

@@ -17,6 +17,14 @@ from .sync_service import (
     procesar_push_sincronizacion,
     obtener_conjuntos_pull,
 )
+from .ai_service import (
+    analizar_imagen_con_ia,
+    encolar_analisis_reporte,
+    procesar_analisis_reporte,
+    suscribir_eventos_ia,
+    desuscribir_eventos_ia,
+    publicar_evento_ia,
+)
 
 __all__ = [
     'enmascarar_correo',
@@ -26,5 +34,11 @@ __all__ = [
     'aplicar_cambio_pin',
     'procesar_push_sincronizacion',
     'obtener_conjuntos_pull',
+    'analizar_imagen_con_ia',
+    'encolar_analisis_reporte',
+    'procesar_analisis_reporte',
+    'suscribir_eventos_ia',
+    'desuscribir_eventos_ia',
+    'publicar_evento_ia',
 ]
 

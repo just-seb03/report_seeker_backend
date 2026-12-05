@@ -134,6 +134,8 @@ class ReportePullSerializer(serializers.ModelSerializer):
             'ubicacion_id',
             'prioridad',
             'estado',
+            'analisis_ia',
+            'analisis_estado',
             'updated_at',
         ]
 
@@ -189,10 +191,12 @@ class ReporteSerializer(serializers.ModelSerializer):
             'ubicacion_texto',
             'prioridad',
             'estado',
+            'analisis_ia',
+            'analisis_estado',
             'created_at',
             'updated_at',
         ]
-        read_only_fields = ['id', 'uuid', 'created_at', 'updated_at']
+        read_only_fields = ['id', 'uuid', 'analisis_ia', 'analisis_estado', 'created_at', 'updated_at']
 
     def create(self, validated_data):
         """Auto-completa campos desnormalizados a partir de las relaciones asignadas."""

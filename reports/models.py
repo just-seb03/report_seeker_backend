@@ -214,6 +214,22 @@ class Reporte(models.Model):
         default='capturado',
         verbose_name="Estado de ciclo de vida"
     )
+    analisis_ia = models.TextField(
+        blank=True,
+        default='',
+        verbose_name="Análisis generado por IA"
+    )
+    analisis_estado = models.CharField(
+        max_length=20,
+        choices=[
+            ('pendiente', 'Pendiente'),
+            ('procesando', 'Procesando'),
+            ('completado', 'Completado'),
+            ('error', 'Error'),
+        ],
+        default='pendiente',
+        verbose_name="Estado del análisis IA"
+    )
     created_at = models.DateTimeField(
         auto_now_add=True,
         verbose_name="Fecha de recepción en servidor"

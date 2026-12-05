@@ -92,6 +92,8 @@ def procesar_push_sincronizacion(reportes_data: List[Dict[str, Any]], historial_
             if foto_archivo:
                 reporte_obj.fotografia = foto_archivo
                 reporte_obj.save(update_fields=['fotografia'])
+                from reports.services.ai_service import encolar_analisis_reporte
+                transaction.on_commit(lambda rid=reporte_obj.id: encolar_analisis_reporte(rid))
 
             synced_reports.append({
                 'local_id': local_id,

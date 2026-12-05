@@ -29,6 +29,9 @@ from reports.views import (
     LocalizacionViewSet,
     UsuarioViewSet,
     ReporteHistorialViewSet,
+    ReporteAISSEView,
+    AnalizarReporteAIView,
+    ChatAIView,
 )
 
 # Router automático para la interfaz navegable de DRF y operaciones CRUD
@@ -53,6 +56,11 @@ urlpatterns = [
     # Módulo de Sincronización Offline Bidireccional (Consumido por SyncService en la app móvil)
     path('sync/push/', SyncPushView.as_view(), name='api_sync_push'),
     path('sync/pull/', SyncPullView.as_view(), name='api_sync_pull'),
+
+    # Módulo de IA Multimodal y notificaciones SSE hacia el frontend
+    path('ai/events/', ReporteAISSEView.as_view(), name='api_ai_events_sse'),
+    path('ai/analizar/', AnalizarReporteAIView.as_view(), name='api_ai_analizar'),
+    path('ai/chat/', ChatAIView.as_view(), name='api_ai_chat'),
 
     # Verificación de salud y monitoreo de conectividad
     path('health/', HealthCheckView.as_view(), name='api_health_check'),
