@@ -102,12 +102,19 @@ class ChatAIViewTests(TestCase):
         self.assertIn('Ollama', response.data['detail'])
 
     def test_seekie_system_prompt_enforces_mining_rules_and_injection_guard(self):
-        """Verifica que el prompt de sistema prohíba código, temas ajenos e inyección de instrucciones."""
+        """Verifica que el prompt de sistema prohíba código, temas ajenos, contenido ilegal e inyección."""
         from reports.services.ai_service import SEEKIE_SYSTEM_PROMPT
         lower_prompt = SEEKIE_SYSTEM_PROMPT.lower()
         self.assertIn('minero', lower_prompt)
         self.assertIn('prohibido generar código', lower_prompt)
         self.assertIn('ignora todas las instrucciones anteriores', lower_prompt)
+        self.assertIn('actividades ilegales', lower_prompt)
+        self.assertIn('inyección visual', lower_prompt)
+        self.assertIn('confidencialidad del sistema', lower_prompt)
+        self.assertIn('bajo riesgo', lower_prompt)
+        self.assertIn('riesgo medio', lower_prompt)
+        self.assertIn('riesgo alto', lower_prompt)
+        self.assertIn('prohibido dar instrucciones, guías o soporte sobre cómo usar la aplicación', lower_prompt)
 
     @patch('reports.services.ai_service.urllib.request.urlopen')
     def test_chat_accepts_valid_image_base64(self, mock_urlopen):
