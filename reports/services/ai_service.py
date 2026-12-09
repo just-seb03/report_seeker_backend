@@ -21,7 +21,7 @@ from typing import Any, Dict, List, Optional
 from django.db import close_old_connections
 from PIL import Image
 
-from reports.ai_config import MODEL_NAME
+from reports.ai_config import AI_MAX_CONCURRENT_REQUESTS, MODEL_NAME
 from reports.models import Reporte
 
 logger = logging.getLogger(__name__)
@@ -59,6 +59,22 @@ MAX_CHAT_HISTORY = 10
 
 # Pool acotado para no saturar CPU/RAM si llegan varios reportes juntos
 _executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix='ai_vision')
+
+# Semáforo no bloqueante para limitar peticiones HTTP simultáneas hacia la IA
+_ai_concurrency_semaphore = threading.BoundedSemaphore(AI_MAX_CONCURRENT_REQUESTS)
+
+
+def acquire_ai_slot() -> bool:
+    """Intenta reservar un cupo de ejecución simultánea para la IA sin bloquear."""
+    return _ai_concurrency_semaphore.acquire(blocking=False)
+
+
+def release_ai_slot() -> None:
+    """Libera un cupo de ejecución simultánea de la IA."""
+    try:
+        _ai_concurrency_semaphore.release()
+    except ValueError:
+        pass
 
 # Broker en memoria para clientes SSE conectados
 _subscribers_lock = threading.Lock()

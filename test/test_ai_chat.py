@@ -144,3 +144,10 @@ class ChatAIViewTests(TestCase):
             format='json',
         )
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    @patch('reports.views.ai_views.acquire_ai_slot', return_value=False)
+    def test_chat_returns_429_when_concurrency_limit_reached(self, _mock_acquire):
+        """Verifica que /api/v1/ai/chat/ retorne 429 cuando se alcanza el límite de concurrencia."""
+        self.client.force_authenticate(user=self.user)
+        response = self.client.post(self.url, {'message': 'Hola Seekie'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_429_TOO_MANY_REQUESTS)

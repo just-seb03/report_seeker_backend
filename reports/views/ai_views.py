@@ -18,14 +18,16 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from reports.ai_config import MODEL_NAME
+from reports.ai_config import AI_MAX_CONCURRENT_REQUESTS, MODEL_NAME
 from reports.models import Reporte
 from reports.services.ai_service import (
+    acquire_ai_slot,
     analizar_imagen_con_ia,
     chatear_con_ia,
     desuscribir_eventos_ia,
     encolar_analisis_reporte,
     publicar_evento_ia,
+    release_ai_slot,
     suscribir_eventos_ia,
 )
 
@@ -100,6 +102,16 @@ class AnalizarReporteAIView(APIView):
             )
 
         if sync_mode:
+            if not acquire_ai_slot():
+                return Response(
+                    {
+                        'detail': (
+                            f'El servicio de IA alcanzó el límite de {AI_MAX_CONCURRENT_REQUESTS} '
+                            'solicitudes simultáneas. Intenta nuevamente en unos segundos.'
+                        )
+                    },
+                    status=status.HTTP_429_TOO_MANY_REQUESTS,
+                )
             reporte.analisis_estado = 'procesando'
             reporte.save(update_fields=['analisis_estado', 'updated_at'])
             try:
@@ -125,6 +137,8 @@ class AnalizarReporteAIView(APIView):
                     {'detail': f'Error ejecutando análisis IA: {exc}'},
                     status=status.HTTP_502_BAD_GATEWAY,
                 )
+            finally:
+                release_ai_slot()
 
         encolar_analisis_reporte(reporte.id, pregunta=pregunta)
         return Response(
@@ -196,6 +210,17 @@ class ChatAIView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
 
+        if not acquire_ai_slot():
+            return Response(
+                {
+                    'detail': (
+                        f'El servicio de IA alcanzó el límite de {AI_MAX_CONCURRENT_REQUESTS} '
+                        'solicitudes simultáneas. Intenta nuevamente en unos segundos.'
+                    )
+                },
+                status=status.HTTP_429_TOO_MANY_REQUESTS,
+            )
+
         try:
             respuesta = chatear_con_ia(
                 mensaje=raw_message or '',
@@ -207,6 +232,8 @@ class ChatAIView(APIView):
                 {'detail': f'Error comunicándose con Ollama: {exc}'},
                 status=status.HTTP_502_BAD_GATEWAY,
             )
+        finally:
+            release_ai_slot()
 
         return Response(
             {
