@@ -158,3 +158,14 @@ class ChatAIViewTests(TestCase):
         self.client.force_authenticate(user=self.user)
         response = self.client.post(self.url, {'message': 'Hola Seekie'}, format='json')
         self.assertEqual(response.status_code, status.HTTP_429_TOO_MANY_REQUESTS)
+
+    def test_chat_rejects_message_exceeding_max_length(self):
+        """Verifica que /api/v1/ai/chat/ rechace mensajes que superen los 524 caracteres."""
+        from reports.ai_config import AI_CHAT_MAX_MESSAGE_LENGTH
+        self.client.force_authenticate(user=self.user)
+        response = self.client.post(
+            self.url,
+            {'message': 'a' * (AI_CHAT_MAX_MESSAGE_LENGTH + 1)},
+            format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)

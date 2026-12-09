@@ -15,3 +15,6 @@ AI_CONCURRENCY_MARGIN = 5
 AI_MAX_CONCURRENT_REQUESTS = int(
     os.environ.get('AI_MAX_CONCURRENT_REQUESTS', str(AI_CONCURRENCY_BASE + AI_CONCURRENCY_MARGIN))
 )
+
+# Longitud máxima permitida para mensajes enviados al chat de Seekie
+AI_CHAT_MAX_MESSAGE_LENGTH = 524

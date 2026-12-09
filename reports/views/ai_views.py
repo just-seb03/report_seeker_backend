@@ -18,7 +18,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from reports.ai_config import AI_MAX_CONCURRENT_REQUESTS, MODEL_NAME
+from reports.ai_config import AI_CHAT_MAX_MESSAGE_LENGTH, AI_MAX_CONCURRENT_REQUESTS, MODEL_NAME
 from reports.models import Reporte
 from reports.services.ai_service import (
     acquire_ai_slot,
@@ -187,6 +187,17 @@ class ChatAIView(APIView):
         if raw_message is not None and not isinstance(raw_message, str):
             return Response(
                 {'detail': 'El campo message debe ser texto.'},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        if isinstance(raw_message, str) and len(raw_message.strip()) > AI_CHAT_MAX_MESSAGE_LENGTH:
+            return Response(
+                {
+                    'detail': (
+                        f'El mensaje supera el límite máximo permitido de '
+                        f'{AI_CHAT_MAX_MESSAGE_LENGTH} caracteres.'
+                    )
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
