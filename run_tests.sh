@@ -18,11 +18,15 @@ SUITES=(
   "test.test_errors"
   "test.test_permissions_and_security"
   "test.test_load_and_stress"
+  "test.test_ai_chat"
+  "test.test_ai_load"
 )
 
 FAILED_SUITES=()
 LOAD_LOG="/tmp/report_seeker_load_test.log"
+AI_LOAD_LOG="/tmp/report_seeker_ai_load_test.log"
 : >"$LOAD_LOG"
+: >"$AI_LOAD_LOG"
 
 echo "=================================================================="
 echo "  Report Seeker Backend — Ejecución de Suites de Pruebas"
@@ -33,6 +37,13 @@ for suite in "${SUITES[@]}"; do
   echo "==> Ejecutando suite: ${suite}"
   if [[ "$suite" == "test.test_load_and_stress" ]]; then
     if "$PYTHON_BIN" "${BACKEND_DIR}/manage.py" test "$suite" -v 2 2>&1 | tee "$LOAD_LOG"; then
+      echo " -> [OK] ${suite}"
+    else
+      echo " -> [FALLÓ] ${suite}"
+      FAILED_SUITES+=("$suite")
+    fi
+  elif [[ "$suite" == "test.test_ai_load" ]]; then
+    if "$PYTHON_BIN" "${BACKEND_DIR}/manage.py" test "$suite" -v 2 2>&1 | tee "$AI_LOAD_LOG"; then
       echo " -> [OK] ${suite}"
     else
       echo " -> [FALLÓ] ${suite}"
@@ -56,6 +67,13 @@ grep "\[LOAD_RESULT\]" "$LOAD_LOG" || echo "  (No se encontraron métricas de ca
 echo "------------------------------------------------------------------"
 echo "  Límites configurados en config/settings.py:"
 grep -E "'sync_pull'|'sync_push'" "${BACKEND_DIR}/config/settings.py" || true
+echo "=================================================================="
+echo "  Resultado de la Prueba de Carga IA (test.test_ai_load)"
+echo "=================================================================="
+grep -E "\[AI_LOAD_" "$AI_LOAD_LOG" || echo "  (No se encontraron métricas de carga IA / Ollama omitido)"
+echo "------------------------------------------------------------------"
+echo "  Límite de concurrencia IA en reports/ai_config.py:"
+grep -E "AI_CONCURRENCY_|AI_MAX_CONCURRENT_REQUESTS" "${BACKEND_DIR}/reports/ai_config.py" || true
 echo "=================================================================="
 
 if (( ${#FAILED_SUITES[@]} > 0 )); then
